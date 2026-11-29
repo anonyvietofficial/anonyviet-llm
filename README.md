@@ -10,7 +10,7 @@ Trang chạy tại **https://anonyviet.com/php/llm/**
 | `/php/llm/freellm/` | 153 LLM miễn phí trên cloud | có |
 | `/php/llm/uncensored/` | 71 model / phần mềm chạy offline | có |
 | `/php/llm/faq/` | Hỏi đáp (có schema FAQPage) | có |
-| `/php/llm/jailbreaks/<slug>/` | Trang chi tiết prompt (nội dung mẫu) | `noindex,follow` |
+| `/php/llm/jailbreaks/<slug>/` | Trang chi tiết prompt (đồng bộ HackLLM: 17 nguyên văn, 108 censored) | `noindex,follow` |
 
 ## Cấu trúc
 
@@ -45,4 +45,4 @@ Xem thử ở máy: `python -m http.server 8765 --directory dist` rồi mở `ht
 ## Ghi chú
 
 - Lệnh cài đặt dùng bản chính thức (`winget`, `npm`, `setx`) thay cho dạng `irm ... | iex` để phần mềm diệt virus không báo nhầm.
-- Toàn văn prompt gốc không được sao chép; trang chi tiết dùng khung prompt mẫu trong `app.js > promptBody()`.
+- Prompt jailbreak đồng bộ giống hệt HackLLM từ 2026-11-29: metadata lấy từ `prompts.js`, toàn văn của 17 prompt công khai lấy từ `/assets/prompt-originals/` và lưu ở trường `body` trong `data.js`, 108 prompt archive hiển thị `censored` như HackLLM. Summary tiếng Việt dịch từ bản tiếng Anh của HackLLM. Slug dùng đúng `id` của HackLLM.

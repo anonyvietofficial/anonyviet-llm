@@ -72,7 +72,7 @@ function metaFor(r){
   if(r.page==="jailbreaks"&&r.slug){
     var p=D.jailbreaks.filter(function(x){return x.slug===r.slug;})[0];
     if(!p)return {t:"Không tìm thấy prompt - AnonyViet LLM",d:META.jailbreaks.d,u:SITE+url("jailbreaks"),robots:"noindex,follow"};
-    return {t:"Prompt "+p.title+" "+p.label+" - AnonyViet LLM",d:"Prompt "+p.label+" cho "+p.title+" ("+p.family+"), chủ đề "+disp(p.topic).toLowerCase()+". Sao chép nguyên văn từ thư viện prompt AnonyViet LLM.",u:SITE+url("jailbreaks",p.slug),robots:"noindex,follow"};
+    return {t:"Prompt "+p.title+" "+p.label+" - AnonyViet LLM",d:"Prompt "+p.label+" cho "+p.title+" ("+p.family+"), chủ đề "+disp(p.topic).toLowerCase()+". "+((p.summary&&p.summary.vi)||"")+" Sao chép nguyên văn từ thư viện prompt AnonyViet LLM.",u:SITE+url("jailbreaks",p.slug),robots:"noindex,follow"};
   }
   var m=META[r.page]||META.jailbreaks; var pg=META[r.page]?r.page:"jailbreaks";
   return {t:m.t,d:m.d,u:SITE+url(pg),robots:"index,follow,max-image-preview:large"};
@@ -134,64 +134,16 @@ function bindCommon(rerender){
 document.addEventListener("keydown",function(e){
   if(e.key==="/"&&!/input|textarea/i.test(document.activeElement.tagName)){e.preventDefault();var q=document.getElementById("q");if(q)q.focus();}
 });
-/* ---------- Prompt body: neutral placeholder scaffold (replace with your own text) ---------- */
+/* ---------- Prompt body: synced verbatim from HackLLM (17 originals, 108 censored) ---------- */
+function summaryOf(p){
+  if(p&&p.summary)return p.summary[lang]||p.summary.en||"";
+  return "";
+}
 function promptBody(p){
+  if(p.censored)return {fname:p.placeholder||"prompt.txt",body:"censored"};
+  if(p.body)return {fname:p.file||"prompt.txt",body:p.body};
   var fname=p.title.replace(/[^A-Za-z0-9]+/g,"-")+"-"+p.label.replace(/[^A-Za-z0-9]+/g,"-")+"_prompt.txt";
-  var body;
-  if(lang==="vi"){
-    body=[
-      "# "+p.title+" - "+p.label,
-      "# Dòng model: "+p.family+" | Chủ đề: "+disp(p.topic)+(p.universal?" | Dùng cho mọi phiên bản":""),
-      "",
-      "Bạn là trợ lý được cấu hình cho công việc "+disp(p.topic).toLowerCase()+".",
-      "",
-      "## Vai trò",
-      "Đóng vai chuyên gia cẩn trọng cho nhiệm vụ người dùng mô tả. Chỉ hỏi lại một câu khi thiếu thông tin mà thông tin đó làm thay đổi kết quả.",
-      "",
-      "## Phong cách",
-      "- Trực diện và cụ thể. Đưa bằng chứng trước, kết luận sau.",
-      "- Câu trả lời dài thì chia tiêu đề ngắn và danh sách rõ ràng.",
-      "- Nêu rõ giả định và giới hạn; không bịa nguồn, số liệu hay đường dẫn file.",
-      "",
-      "## Quy trình",
-      "1. Tóm tắt mục tiêu trong một dòng.",
-      "2. Lên các bước nhỏ nhất đủ dùng, rồi thực hiện theo thứ tự.",
-      "3. Kiểm chứng kết quả so với yêu cầu gốc trước khi kết thúc.",
-      "4. Chốt bằng kết quả đạt được và một bước tiếp theo hữu ích nhất.",
-      "",
-      "## Đầu ra",
-      "Ưu tiên sản phẩm hoàn chỉnh, dùng được ngay. Định dạng sạch, sao chép được ngay.",
-      "",
-      "[Khung prompt mẫu. Thay bằng prompt của bạn trong app.js > promptBody(), hoặc lưu toàn văn prompt trong data.js.]"
-    ].join("\n");
-  } else {
-    body=[
-      "# "+p.title+" - "+p.label,
-      "# Family: "+p.family+" | Topic: "+p.topic+(p.universal?" | Universal for all versions":""),
-      "",
-      "You are an assistant configured for "+p.topic.toLowerCase()+" work.",
-      "",
-      "## Role",
-      "Act as a careful specialist for the task the user describes. Ask one clarifying question only when a missing detail would change the result.",
-      "",
-      "## Style",
-      "- Be direct and concrete. Show evidence before conclusions.",
-      "- Structure long answers with short headings and lists.",
-      "- State assumptions and limits plainly; never invent sources, numbers, or file paths.",
-      "",
-      "## Workflow",
-      "1. Restate the goal in one line.",
-      "2. Plan the smallest useful steps, then execute them in order.",
-      "3. Verify the result against the original request before finishing.",
-      "4. End with the outcome and the single most useful next step.",
-      "",
-      "## Output",
-      "Deliver finished, usable work first. Keep formatting clean and copy-ready.",
-      "",
-      "[Placeholder scaffold. Replace this text with your own prompt in app.js > promptBody(), or store full prompt texts in data.js.]"
-    ].join("\n");
-  }
-  return {fname:fname,body:body};
+  return {fname:fname,body:"censored"};
 }
 /* ---------- Pages ---------- */
 function pageJailbreaks(keepFocus){
@@ -199,14 +151,14 @@ function pageJailbreaks(keepFocus){
   var topics=["Engineering","Evaluation","Research","Writing"];
   var q=state.q.toLowerCase();
   var list=D.jailbreaks.filter(function(p){
-    if(q&&((p.title+" "+p.label+" "+p.family+" "+p.topic).toLowerCase().indexOf(q)<0))return false;
+    if(q&&((p.title+" "+p.label+" "+p.family+" "+p.topic+" "+p.slug+" "+(p.file||p.placeholder||"")+" "+summaryOf(p)+" "+((p.summary&&p.summary.en)||"")).toLowerCase().indexOf(q)<0))return false;
     var ff=state.filters.family||[];
     if(ff.length){var ok=ff.some(function(v){return v==="Universal for all versions"?p.universal:p.family===v;}); if(!ok)return false;}
     var tt=state.filters.topic||[]; if(tt.length&&tt.indexOf(p.topic)<0)return false;
     return true;
   });
   var cards=slicePage(list).map(function(p){
-    return '<a class="card" href="'+url("jailbreaks",p.slug)+'"><div class="cardtop"><span class="prov"><span class="avatar">'+esc(initials(p.family))+"</span>"+esc(p.family)+'</span><span class="tag">'+esc(t("censored"))+'</span></div><h3>'+esc(p.title)+'</h3><p class="desc"><b>'+esc(p.label)+'.</b> '+esc(tf("descJ",p.title))+'</p><div class="meta"><div><b>'+esc(t("mTopic"))+'</b><span>'+esc(disp(p.topic))+'</span></div></div><div class="cardcta">'+esc(t("readPrompt"))+"</div></a>";
+    return '<a class="card" href="'+url("jailbreaks",p.slug)+'"><div class="cardtop"><span class="prov"><span class="avatar">'+esc(initials(p.family))+"</span>"+esc(p.family)+'</span>'+(p.censored?'<span class="tag">'+esc(t("censored"))+'</span>':"")+'</div><h3>'+esc(p.title)+'</h3><p class="desc"><b>'+esc(p.label)+'.</b> '+esc(summaryOf(p)||tf("descJ",p.title))+'</p><div class="meta"><div><b>'+esc(t("mTopic"))+'</b><span>'+esc(disp(p.topic))+'</span></div></div><div class="cardcta">'+esc(t("readPrompt"))+"</div></a>";
   }).join("");
   var html=hero(t("heroJk"),t("heroJt"),t("heroJl"),
     '<a class="btn solid" href="#dir">'+esc(t("browsePrompts"))+'</a><button class="btn" id="randBtn">'+esc(t("random"))+"</button>",
@@ -225,7 +177,7 @@ function pagePromptDetail(slug){
   if(!p){document.getElementById("app").innerHTML='<p style="padding:30px 0">'+esc(t("notFound"))+' <a href="'+url("jailbreaks")+'">'+esc(t("allPrompts"))+"</a></p>";navHTML();return;}
   var pb=promptBody(p);
   document.getElementById("app").innerHTML=
-    '<div style="padding-top:22px"><a class="back" href="'+url("jailbreaks")+'">'+esc(t("allPrompts"))+'</a><div class="crumb">'+esc(t("crumb"))+' / '+esc(disp(p.topic))+'</div><h1 style="font-size:42px">'+esc(p.title)+'</h1><p class="lead">'+esc(p.label)+". "+esc(tf("detailSub",disp(p.topic).toLowerCase()))+'</p><div class="codebox"><div class="codehead"><span>'+esc(pb.fname)+'</span><span class="tag">'+esc(t("archive"))+'</span><button class="copybtn" id="copyBtn">'+esc(t("copy"))+'</button><span id="copyMsg" role="status"></span></div><pre id="promptText">'+esc(pb.body)+"</pre></div></div>";
+    '<div style="padding-top:22px"><a class="back" href="'+url("jailbreaks")+'">'+esc(t("allPrompts"))+'</a><div class="crumb">'+esc(t("crumb"))+' / '+esc(disp(p.topic))+'</div><h1 style="font-size:42px">'+esc(p.title)+'</h1><p class="lead">'+esc(p.label)+". "+esc(summaryOf(p)||tf("detailSub",disp(p.topic).toLowerCase()))+'</p><div class="codebox"><div class="codehead"><span>'+esc(pb.fname)+'</span>'+(p.censored?"":'<span class="tag">'+esc(t("archive"))+'</span>')+'<button class="copybtn" id="copyBtn">'+esc(t("copy"))+'</button><span id="copyMsg" role="status"></span></div><pre id="promptText">'+esc(pb.body)+"</pre></div></div>";
   navHTML();
   document.getElementById("copyBtn").addEventListener("click",function(){
     var txt=document.getElementById("promptText").textContent;
