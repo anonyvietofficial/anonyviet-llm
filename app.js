@@ -393,15 +393,107 @@ document.getElementById("langBtn").addEventListener("click",function(e){e.stopPr
 document.addEventListener("keydown",function(e){if(e.key==="Escape")lm.hidden=true;});
 document.addEventListener("click",function(){lm.hidden=true;});
 lm.querySelectorAll("button").forEach(function(b){b.addEventListener("click",function(){lang=b.getAttribute("data-lang");localStorage.setItem("avllm-lang",lang);lm.hidden=true;render();});});
-/* ambient music: soft WebAudio pad, off by default */
+/* ambient music: gentle generative piece (WebAudio, no audio files), off by default.
+   Soft pad chords Cmaj7 - Am7 - Fmaj7 - G6 at 64 BPM, a slow music-box melody on the C major
+   pentatonic scale, echo + reverb. Every loop the melody changes, so it never sounds stuck. */
 var audioCtx=null,audioNodes=null;
+var Music=(function(){
+  var BPM=64,BEAT=60/BPM,BAR=BEAT*4;
+  function hz(m){return 440*Math.pow(2,(m-69)/12);}
+  /* chord tones (MIDI) per bar, low pad voicing + melody notes that sit well on it */
+  var CHORDS=[
+    {pad:[48,52,55,59],bass:36,mel:[72,74,76,79,83,84]},   /* Cmaj7 */
+    {pad:[45,48,52,55],bass:33,mel:[69,72,74,76,79,81]},   /* Am7   */
+    {pad:[41,45,48,52],bass:29,mel:[69,72,76,77,79,81]},   /* Fmaj7 */
+    {pad:[43,47,50,52],bass:31,mel:[71,74,76,79,81,83]}    /* G6    */
+  ];
+  var ctx,master,padBus,melBus,timer=null,nextBar=0,bar=0,lastNote=76;
+  function impulse(sec,decay){
+    var len=Math.floor(ctx.sampleRate*sec),buf=ctx.createBuffer(2,len,ctx.sampleRate);
+    for(var c=0;c<2;c++){var d=buf.getChannelData(c);for(var i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,decay);}
+    return buf;
+  }
+  function build(){
+    master=ctx.createGain();master.gain.value=0;
+    var comp=ctx.createDynamicsCompressor();comp.threshold.value=-18;comp.ratio.value=3;
+    master.connect(comp);comp.connect(ctx.destination);
+    var verb=ctx.createConvolver();verb.buffer=impulse(3.2,2.6);
+    var wet=ctx.createGain();wet.gain.value=0.38;verb.connect(wet);wet.connect(master);
+    /* pad: warm, filtered */
+    var lp=ctx.createBiquadFilter();lp.type="lowpass";lp.frequency.value=900;lp.Q.value=0.4;
+    padBus=ctx.createGain();padBus.gain.value=0.5;padBus.connect(lp);lp.connect(master);lp.connect(verb);
+    /* melody: soft echo */
+    melBus=ctx.createGain();melBus.gain.value=0.55;
+    var dly=ctx.createDelay(2);dly.delayTime.value=BEAT*0.75;
+    var fb=ctx.createGain();fb.gain.value=0.32;
+    var dlp=ctx.createBiquadFilter();dlp.type="lowpass";dlp.frequency.value=2200;
+    melBus.connect(master);melBus.connect(verb);melBus.connect(dly);
+    dly.connect(dlp);dlp.connect(fb);fb.connect(dly);dlp.connect(master);dlp.connect(verb);
+  }
+  function padNote(m,t,dur,vol){
+    [-5,5].forEach(function(cents){
+      var o=ctx.createOscillator(),g=ctx.createGain();
+      o.type="triangle";o.frequency.value=hz(m);o.detune.value=cents;
+      g.gain.setValueAtTime(0,t);
+      g.gain.linearRampToValueAtTime(vol,t+2.2);
+      g.gain.setValueAtTime(vol,t+dur-0.4);
+      g.gain.linearRampToValueAtTime(0,t+dur+2.6);
+      o.connect(g);g.connect(padBus);o.start(t);o.stop(t+dur+2.8);
+    });
+  }
+  function bell(m,t,vol){
+    [[1,1],[2,0.18],[3.01,0.06]].forEach(function(h){
+      var o=ctx.createOscillator(),g=ctx.createGain();
+      o.type="sine";o.frequency.value=hz(m)*h[0];
+      g.gain.setValueAtTime(0,t);
+      g.gain.linearRampToValueAtTime(vol*h[1],t+0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001,t+(h[0]===1?2.8:1.2));
+      o.connect(g);g.connect(melBus);o.start(t);o.stop(t+3);
+    });
+  }
+  function pick(list){
+    /* stepwise, singable motion: prefer notes close to the previous one */
+    var near=list.filter(function(n){return Math.abs(n-lastNote)<=5&&n!==lastNote;});
+    var pool=near.length?near:list, n=pool[Math.floor(Math.random()*pool.length)];
+    lastNote=n;return n;
+  }
+  function scheduleBar(t,i){
+    var ch=CHORDS[i%CHORDS.length];
+    ch.pad.forEach(function(m){padNote(m,t,BAR,0.035);});
+    padNote(ch.bass,t,BAR,0.05);
+    /* melody rhythm: a few soft notes per bar, sometimes a rest */
+    var rhythms=[[0,1.5,2,3],[0,1,2.5],[0.5,1.5,3],[0,2,3,3.5],[1,2,3]];
+    var r=rhythms[Math.floor(Math.random()*rhythms.length)];
+    r.forEach(function(b){if(Math.random()<0.85)bell(pick(ch.mel),t+b*BEAT,0.09+Math.random()*0.04);});
+  }
+  function tick(){
+    while(nextBar<ctx.currentTime+1.5){scheduleBar(nextBar,bar);nextBar+=BAR;bar++;}
+  }
+  return {
+    start:function(){
+      audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+      ctx=audioCtx; if(!master)build();
+      if(ctx.state==="suspended")ctx.resume();
+      var now=ctx.currentTime;
+      master.gain.cancelScheduledValues(now);master.gain.setValueAtTime(master.gain.value,now);
+      master.gain.linearRampToValueAtTime(0.9,now+2.5);
+      nextBar=now+0.1;bar=0;tick();timer=setInterval(tick,250);
+    },
+    stop:function(){
+      if(timer){clearInterval(timer);timer=null;}
+      if(!ctx||!master)return;
+      var now=ctx.currentTime;
+      master.gain.cancelScheduledValues(now);master.gain.setValueAtTime(master.gain.value,now);
+      master.gain.linearRampToValueAtTime(0,now+1.5);
+      setTimeout(function(){if(!timer&&ctx.state==="running")ctx.suspend();},1700);
+    }
+  };
+})();
 document.getElementById("musicBtn").addEventListener("click",function(){
   var btn=this;
-  if(audioNodes){audioNodes.forEach(function(n){try{n.stop();}catch(e){}});audioNodes=null;btn.classList.remove("on");btn.textContent="♪";btn.setAttribute("aria-label",lang==="vi"?"Bật nhạc nền":"Enable ambient music");return;}
+  if(audioNodes){Music.stop();audioNodes=null;btn.classList.remove("on");btn.textContent="♪";btn.setAttribute("aria-label",lang==="vi"?"Bật nhạc nền":"Enable ambient music");return;}
   try{
-    audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
-    var gain=audioCtx.createGain();gain.gain.value=0.07;gain.connect(audioCtx.destination);
-    audioNodes=[110,164.81,220].map(function(f){var o=audioCtx.createOscillator();o.type="sine";o.frequency.value=f;o.connect(gain);o.start();return o;});
+    Music.start();audioNodes=true;
     btn.classList.add("on");btn.textContent="♫";btn.setAttribute("aria-label",lang==="vi"?"Tắt nhạc nền":"Disable ambient music");
   }catch(e){}
 });
